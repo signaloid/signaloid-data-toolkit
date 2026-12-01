@@ -413,10 +413,13 @@ def binned_wasserstein_1_uxhw_wrapper(
     rebinning), then compares the resulting bins to the ground truth's
     weighted samples. Short-circuits to the non-binned W1 wrapper when
     `binned_dist` collapses to a single Dirac delta (binning is ill-defined
-    for a single point).
+    for a single point), including when several Dirac deltas share one
+    position or all but one carry zero mass.
 
     Args:
-        binned_dist: Distribution under test. Sorted in place as a side effect.
+        binned_dist: Distribution under test. Sorted in place as a side
+            effect, and `PlotData` also drops its zero-mass Dirac deltas and
+            combines those at the same position.
         ground_truth_dist: Reference distribution treated as weighted samples
             (positions + masses).
 
@@ -424,9 +427,7 @@ def binned_wasserstein_1_uxhw_wrapper(
         Binned Wasserstein-1 distance.
 
     Raises:
-        ValueError: If either argument is not a `DistributionalValue`,
-            or if `PlotData` fails to resolve a `plotting_ttr_order`
-            for the input UxHw distribution.
+        ValueError: If either argument is not a `DistributionalValue`.
     """
     _require_distributional_pair(binned_dist, ground_truth_dist)
 
@@ -444,12 +445,15 @@ def binned_wasserstein_1_uxhw_wrapper(
     # the finite_dirac_deltas access above).
     plot_interface = PlotData(binned_dist)
 
+    # `PlotData` drops zero-mass Dirac deltas and combines those at the same
+    # position before binning, so a value that had several finite Dirac
+    # deltas above can still collapse to one, for example a point mass the
+    # SDK split into [(0.0, 0.25), (0.0, 0.5), (0.0, 0.25)]. `PlotData` then
+    # leaves `plotting_ttr_order` unset, and binning is ill-defined for the
+    # same reason as above. Neither step changes the distribution, so the
+    # non-binned W1 distance is exact.
     if plot_interface.plotting_ttr_order is None:
-        raise ValueError(
-            "PlotData failed to resolve plotting_ttr_order for the input "
-            "UxHw distribution (got None); cannot compute binned "
-            "Wasserstein-1."
-        )
+        return wasserstein_1_uxhw_wrapper(dist_u=binned_dist, dist_v=ground_truth_dist)
 
     # `PlotData` has already selected the binning that suits this input:
     # the TTR binning route when the value is a full valid TTR, and the
