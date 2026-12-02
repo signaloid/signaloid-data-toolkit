@@ -514,6 +514,53 @@ class TestBinnedWrapperSingleDiracShortCircuit(unittest.TestCase):
             )
         self.assertIn("finite", str(ctx.exception))
 
+    def test_point_mass_split_across_coincident_diracs(self) -> None:
+        """Regression (issue 170): a point mass the SDK splits across
+        several Dirac deltas at one position has more than one finite
+        Dirac delta, so it passes the short-circuit check, but `PlotData`
+        combines them into one and leaves `plotting_ttr_order` unset. The
+        wrapper used to raise there. It must instead return the W1 distance
+        of the point mass.
+        """
+        uxhw = DistributionalValue(
+            dirac_deltas=[
+                DiracDelta(position=0.0, mass=0.25),
+                DiracDelta(position=0.0, mass=0.5),
+                DiracDelta(position=0.0, mass=0.25),
+            ]
+        )
+        ground_truth = DistributionalValue.from_samples([0.0, 0.1, 0.2, 0.3])
+        d_binned = binned_wasserstein_1_uxhw_wrapper(
+            binned_dist=uxhw, ground_truth_dist=ground_truth
+        )
+        d_w1 = wasserstein_1_uxhw_wrapper(
+            dist_u=_dv_from_weighted_samples([0.0], [1.0]), dist_v=ground_truth
+        )
+        self.assertAlmostEqual(d_binned, d_w1, places=12)
+        self.assertAlmostEqual(d_binned, 0.15, places=12)
+
+    def test_single_dirac_after_dropping_zero_mass(self) -> None:
+        """A value with one Dirac delta carrying all the mass and others
+        carrying none also collapses to a single Dirac delta inside
+        `PlotData`, and must be handled the same way.
+        """
+        uxhw = DistributionalValue(
+            dirac_deltas=[
+                DiracDelta(position=1.0, mass=1.0),
+                DiracDelta(position=2.0, mass=0.0),
+            ]
+        )
+        ground_truth = _dv_from_weighted_samples(
+            [-1.0, 0.0, 1.0, 2.0, 3.0], [0.1, 0.2, 0.4, 0.2, 0.1]
+        )
+        d_binned = binned_wasserstein_1_uxhw_wrapper(
+            binned_dist=uxhw, ground_truth_dist=ground_truth
+        )
+        d_w1 = wasserstein_1_uxhw_wrapper(
+            dist_u=_dv_from_weighted_samples([1.0], [1.0]), dist_v=ground_truth
+        )
+        self.assertAlmostEqual(d_binned, d_w1, places=12)
+
 
 class TestBinnedUxStringWrapper(unittest.TestCase):
     """Parse paths for `binned_wasserstein_1_ux_string_wrapper`.
